@@ -1,0 +1,26 @@
+# Try changes to elm-deps.yml on the repos that use it, without pushing.
+on:
+  pull_request:
+    paths:
+    - .github/workflows/elm-deps.yml
+    - .github/workflows/elm-deps-dry-run.yml
+
+jobs:
+  dry-run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - repository: bmillwood/freecell
+          directory: .
+        - repository: bmillwood/igzing
+          directory: frontend
+        - repository: bmillwood/skerrible
+          directory: web-client
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/elm-deps.yml
+    with:
+      repository: ${{ matrix.repository }}
+      directory: ${{ matrix.directory }}

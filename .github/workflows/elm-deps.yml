@@ -1,0 +1,93 @@
+# Renovate updates elm.json, but not the files elm2nix generates from it. Call
+# this to regenerate them and push the result to Renovate's branch:
+#
+#   on:
+#     push:
+#       branches:
+#       - renovate/**
+#       paths:
+#       - frontend/elm.json
+#
+#   jobs:
+#     elm-deps:
+#       permissions:
+#         contents: read
+#         id-token: write
+#       uses: bmillwood/.github/.github/workflows/elm-deps.yml@main
+#       with:
+#         directory: frontend
+#
+# On any event other than push, it's a dry run: it shows the diff and stops.
+on:
+  workflow_call:
+    inputs:
+      directory:
+        description: Where elm.json, elm-srcs.nix and registry.dat are
+        type: string
+        default: .
+      repository:
+        description: Only for dry runs, which can be of a repo other than the caller
+        type: string
+        default: ${{ github.repository }}
+
+env:
+  nixpkgs_version: cdaea047fcab9e534ffff5011e32872ec500665d # renovate: datasource=git-refs depName=NixOS/nixpkgs packageName=https://github.com/NixOS/nixpkgs currentValue=nixos-unstable
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: elm-deps-${{ inputs.repository }}-${{ inputs.directory }}-${{ github.ref }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        shell: bash -euo pipefail {0}
+        working-directory: ${{ inputs.directory }}
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+    # Pushes made with the default github.token don't trigger workflows, and we
+    # want the caller's CI to run on the result.
+    - if: github.event_name == 'push'
+      uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
+      id: app-token
+      with:
+        domain: sts.rpm.cc
+        scope: ${{ github.repository_owner }}
+        identity: renovate-fixup
+
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.repository }}
+        token: ${{ steps.app-token.outputs.token || github.token }}
+        persist-credentials: true  # set the token up for pushing
+
+    - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      with:
+        nix_path: nixpkgs=https://github.com/NixOS/nixpkgs/archive/${{ env.nixpkgs_version }}.tar.gz
+
+    - run: nix-shell -p elm2nix --run 'elm2nix convert > elm-srcs.nix && elm2nix snapshot'
+
+    - run: git diff
+
+    - if: github.event_name == 'push' && github.event.head_commit.message == github.workflow
+      name: Fail if this looks like a trigger loop
+      run: exit 1
+
+    # Renovate stops rebasing a branch once someone else has committed to it,
+    # unless their email is in RENOVATE_GIT_IGNORED_AUTHORS, as this one is in
+    # bmillwood/renovateconfig.
+    - if: github.event_name == 'push'
+      name: Commit and push
+      run: |
+        # Named explicitly so that we can't push a change to elm.json, which
+        # would trigger the caller again.
+        generated=(elm-srcs.nix registry.dat)
+        if ! git diff --quiet -- "${generated[@]}"; then
+          git config user.name 'bmillwood-renovate[bot]'
+          git config user.email 'bmillwood-renovate[bot]@users.noreply.github.com'
+          git commit -m "$GITHUB_WORKFLOW" -- "${generated[@]}"
+          git push
+        fi
