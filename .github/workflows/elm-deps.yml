@@ -72,10 +72,15 @@ jobs:
 
     - run: git diff
 
+    - if: github.event_name == 'push' && github.event.head_commit.message == github.workflow
+      name: Fail if this looks like a trigger loop
+      run: exit 1
+
     # Renovate stops rebasing a branch once someone else has committed to it,
     # unless their email is in RENOVATE_GIT_IGNORED_AUTHORS, as this one is in
     # bmillwood/renovateconfig.
     - if: github.event_name == 'push'
+      name: Commit and push
       run: |
         # Named explicitly so that we can't push a change to elm.json, which
         # would trigger the caller again.
