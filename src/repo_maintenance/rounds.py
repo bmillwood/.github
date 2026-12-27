@@ -30,6 +30,7 @@ REPOS: dict[str, Visit] = {
     "bmillwood/amber.rpm.cc": Visit(),
     "bmillwood/bluesky-tools": Visit(default_branch_secrets=HACKAGE),
     "bmillwood/delivery-status-notification": Visit(),
+    "bmillwood/elm2nix": Visit(),
     "bmillwood/freecell": Visit(default_branch_secrets=CACHIX),
     "bmillwood/igzing": Visit(default_branch_secrets=CACHIX),
     "bmillwood/imitation-game": Visit(),
